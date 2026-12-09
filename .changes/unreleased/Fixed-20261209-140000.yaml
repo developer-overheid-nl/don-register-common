@@ -1,0 +1,3 @@
+kind: Fixed
+body: '`FilterGroup.options` staat nu altijd in de JSON van een select-filter, ook als er geen opties zijn (`"options": []`). Tot nu toe liet `omitempty` het veld weg als een zoekopdracht of filter geen resultaten gaf, terwijl de OAS van het OSS-register zegt dat het er bij select-filters altijd is. Een toggle- of datumfilter heeft geen `options` (de tag is nu `omitzero`).'
+time: 2026-12-09T14:00:00+01:00

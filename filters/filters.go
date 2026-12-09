@@ -15,13 +15,16 @@ type FilterOption struct {
 }
 
 type FilterGroup struct {
-	Key         string         `json:"key"`
-	Label       string         `json:"label"`
-	Description string         `json:"description"`
-	Type        string         `json:"type"`
-	Value       any            `json:"value,omitempty"`
-	Count       *int           `json:"count,omitempty"`
-	Options     []FilterOption `json:"options,omitempty"`
+	Key         string `json:"key"`
+	Label       string `json:"label"`
+	Description string `json:"description"`
+	Type        string `json:"type"`
+	Value       any    `json:"value,omitempty"`
+	Count       *int   `json:"count,omitempty"`
+	// Options is left out when nil (toggle and date filters) and sent as []
+	// when empty (a select filter without matches), so clients can rely on it
+	// for select filters.
+	Options []FilterOption `json:"options,omitzero"`
 	// ShowTop is how many options a search-single-select or
 	// search-multi-select filter shows before the user searches or expands
 	// the list.

@@ -184,3 +184,38 @@ func TestFilterGroupMarshalsShowTopOnlyWhenSet(t *testing.T) {
 }
 
 func intPtr(value int) *int { return &value }
+
+func TestFilterGroupMarshalsOptions(t *testing.T) {
+	tests := []struct {
+		name  string
+		group FilterGroup
+		want  string
+	}{
+		{"nil left out", FilterGroup{Key: "archived", Type: "toggle"}, ""},
+		{"empty sent as []", FilterGroup{Key: "organisation", Type: "search-multi-select", Options: []FilterOption{}}, `"options":[]`},
+		{"empty from LabeledOptions sent as []", FilterGroup{Key: "license", Type: "multi-select", Options: LabeledOptions(nil, nil, nil, true)}, `"options":[]`},
+		{"options sent", FilterGroup{Key: "license", Type: "multi-select", Options: []FilterOption{{Value: "EUPL-1.2", Label: "EUPL-1.2", Count: 1}}}, `"options":[{"value":"EUPL-1.2"`},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			raw, err := json.Marshal(tt.group)
+			if err != nil {
+				t.Fatalf("json.Marshal() error = %v", err)
+			}
+
+			got := string(raw)
+			if tt.want == "" {
+				if strings.Contains(got, `"options"`) {
+					t.Fatalf("json = %s, want no options field", got)
+				}
+
+				return
+			}
+
+			if !strings.Contains(got, tt.want) {
+				t.Fatalf("json = %s, want it to contain %s", got, tt.want)
+			}
+		})
+	}
+}
