@@ -95,7 +95,7 @@ jobs:
           go-version-file: "go.mod"
 
       - name: Install Changie
-        run: go install github.com/miniscruff/changie@latest
+        run: go install github.com/miniscruff/changie@v1.26.0
 
       - name: Check for unreleased fragments
         id: fragments
