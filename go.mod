@@ -1,6 +1,6 @@
 module github.com/developer-overheid-nl/don-register-common
 
-go 1.26.10
+go 1.27.5
 
 require (
 	github.com/gin-contrib/cors v1.7.11
