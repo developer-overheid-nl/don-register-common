@@ -18,7 +18,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/developer-overheid-nl/don-register-common/problem"
+	"github.com/developer-overheid-nl/don-register-common/v2/problem"
 )
 
 // CORSOptions bepaalt welke headers een browser mag sturen en lezen. Een

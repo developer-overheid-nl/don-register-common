@@ -4,7 +4,7 @@ import (
 	"reflect"
 	"testing"
 
-	"github.com/developer-overheid-nl/don-register-common/filters"
+	"github.com/developer-overheid-nl/don-register-common/v2/filters"
 )
 
 type testItem struct {

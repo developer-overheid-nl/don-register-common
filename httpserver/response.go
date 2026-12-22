@@ -6,7 +6,7 @@ import (
 	"log/slog"
 	"net/http"
 
-	"github.com/developer-overheid-nl/don-register-common/problem"
+	"github.com/developer-overheid-nl/don-register-common/v2/problem"
 )
 
 // Content types van de responses.

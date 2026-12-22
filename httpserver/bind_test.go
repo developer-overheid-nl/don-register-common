@@ -9,7 +9,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/developer-overheid-nl/don-register-common/problem"
+	"github.com/developer-overheid-nl/don-register-common/v2/problem"
 )
 
 type listParams struct {
