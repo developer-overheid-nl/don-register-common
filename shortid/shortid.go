@@ -1,6 +1,7 @@
-// Package shortid maakt korte, URL-veilige ID's voor resources, in hetzelfde
-// formaat als de ID's die de registers tot nu toe met teris-io/shortid maakten
-// (bijv. "a2amj_gDg").
+// Package shortid maakt korte, URL-veilige ID's voor resources. Ze gebruiken
+// dezelfde 64 tekens als de ID's die de registers tot nu toe met
+// teris-io/shortid maakten (bijv. "a2amj_gDg"); die waren 9 of 10 tekens,
+// deze zijn altijd 9.
 package shortid
 
 import "crypto/rand"

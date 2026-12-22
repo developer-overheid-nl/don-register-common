@@ -19,7 +19,7 @@ bouwstenen.
 - `problem`: Problem Details response types.
 - `query`: query helpers zoals SQL LIKE escaping en filter counts.
 - `router`: Gin/CORS/API-version bootstrap.
-- `shortid`: korte, URL-veilige resource-ID's van 9 tekens (`shortid.New()`), in hetzelfde formaat als de bestaande ID's.
+- `shortid`: korte, URL-veilige resource-ID's van 9 tekens (`shortid.New()`), met dezelfde tekens als de bestaande ID's van teris-io/shortid (die waren 9 of 10 tekens).
 - `typesense`: Typesense configuratie, base document en upsert helper.
 
 ## Gebruik
