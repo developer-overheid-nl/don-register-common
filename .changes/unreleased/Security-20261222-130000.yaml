@@ -1,3 +1,0 @@
-kind: Security
-body: '`golang.org/x/net` naar v0.64.0 voor GO-2026-7051 (te veel CPU-gebruik bij IDNA-verwerking in net/http).'
-time: 2026-12-22T13:00:00.000000+01:00
