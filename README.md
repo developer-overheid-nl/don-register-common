@@ -11,6 +11,7 @@ bouwstenen.
 
 - `auth`: OAuth 2.0 `client_credentials` HTTP-client met automatische tokenvernieuwing.
 - `database`: Postgres/GORM connectie- en logginghelpers.
+- `env`: omgevingsvariabelen lezen met defaults (`String`, `Int`, `Bool`, `Duration`) en lokaal een optioneel `.env` laden (`Load`).
 - `filters`: gedeelde filter response-modellen en option builders.
 - `httpclient`: HTTP helpers en TOOI organisatielabel lookup.
 - `logging`: JSON-logger en adapters voor Gin, cron en line-oriented output.
@@ -18,6 +19,7 @@ bouwstenen.
 - `problem`: Problem Details response types.
 - `query`: query helpers zoals SQL LIKE escaping en filter counts.
 - `router`: Gin/CORS/API-version bootstrap.
+- `shortid`: korte, URL-veilige resource-ID's van 9 tekens (`shortid.New()`), in hetzelfde formaat als de bestaande ID's.
 - `typesense`: Typesense configuratie, base document en upsert helper.
 
 ## Gebruik
