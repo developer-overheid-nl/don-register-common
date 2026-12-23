@@ -4,7 +4,7 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/developer-overheid-nl/don-register-common/filters"
+	"github.com/developer-overheid-nl/don-register-common/v2/filters"
 )
 
 func EscapeSQLLike(value string) string {

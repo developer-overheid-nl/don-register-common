@@ -1,0 +1,3 @@
+kind: Added
+body: 'Pakket `shortid`: `shortid.New()` maakt een willekeurig, URL-veilig ID van 9 tekens met `crypto/rand`, met dezelfde tekens als de ID''s die het api- en schema-register tot nu toe met `teris-io/shortid` maakten (die waren 9 of 10 tekens). Die library wordt sinds 2022 niet meer onderhouden.'
+time: 2026-12-22T12:00:01.000000+01:00

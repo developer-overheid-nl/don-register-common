@@ -1,0 +1,3 @@
+kind: Added
+body: 'Pakket `env`: `Load` laadt lokaal een optioneel `.env`-bestand (een ontbrekend bestand is geen fout, gezette variabelen blijven staan) en `String`, `Int`, `Bool`, `Duration` en `IsSet` lezen omgevingsvariabelen met een default. `Load` heeft een eigen .env-parser (`KEY=waarde`, `export`, commentaar, enkele en dubbele quotes; geen `${VAR}`-expansie) en gebruikt geen externe library. Hiermee kunnen de registers, de crawler en de ort-runner `godotenv` en `viper` laten vallen.'
+time: 2026-12-22T12:00:00.000000+01:00

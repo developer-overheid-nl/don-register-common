@@ -5,12 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"log/slog"
-	"net/http"
-	"net/http/httptest"
-	"strings"
 	"testing"
-
-	"github.com/gin-gonic/gin"
 )
 
 func TestNewJSONLoggerDefaultsToInfoAndAddsApplicationIdentity(t *testing.T) {
@@ -91,60 +86,6 @@ func TestNewJSONLoggerRejectsBlankApplicationName(t *testing.T) {
 	if err == nil || err.Error() != "app name must not be empty" {
 		t.Fatalf("error = %v, want blank-app error", err)
 	}
-}
-
-func TestGinMiddlewareRecordsRequestFieldsAndClassifiesServerErrors(t *testing.T) {
-	gin.SetMode(gin.TestMode)
-	var output bytes.Buffer
-	logger, err := NewJSONLogger(&output, "oss-register", "info")
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	router := gin.New()
-	router.Use(NewGinMiddleware(logger))
-	router.GET("/ok/:id", func(c *gin.Context) {
-		c.String(http.StatusAccepted, "ok")
-	})
-	router.GET("/failed", func(c *gin.Context) {
-		c.String(http.StatusServiceUnavailable, "down")
-	})
-
-	for _, path := range []string{
-		"/ok/repository-123?token=must-not-be-logged",
-		"/failed",
-	} {
-		request := httptest.NewRequest(http.MethodGet, path, nil)
-		response := httptest.NewRecorder()
-		router.ServeHTTP(response, request)
-	}
-
-	events := decodeLogEvents(t, output.Bytes())
-	if len(events) != 2 {
-		t.Fatalf("event count = %d, want 2", len(events))
-	}
-
-	okEvent := events[0]
-	assertLogField(t, okEvent, "level", "INFO")
-	assertLogField(t, okEvent, "msg", "HTTP request completed")
-	assertLogField(t, okEvent, "app", "oss-register")
-	assertLogField(t, okEvent, "component", "http_server")
-	assertLogField(t, okEvent, "operation", "request")
-	assertLogField(t, okEvent, "method", http.MethodGet)
-	assertLogField(t, okEvent, "route", "/ok/:id")
-	assertLogField(t, okEvent, "path", "/ok/repository-123")
-	assertLogField(t, okEvent, "status_code", float64(http.StatusAccepted))
-	assertLogField(t, okEvent, "response_bytes", float64(len("ok")))
-	if duration, ok := okEvent["duration_ms"].(float64); !ok || duration < 0 {
-		t.Fatalf("duration_ms = %#v, want non-negative number", okEvent["duration_ms"])
-	}
-	if strings.Contains(output.String(), "must-not-be-logged") {
-		t.Fatal("query-string value leaked into request log")
-	}
-
-	failedEvent := events[1]
-	assertLogField(t, failedEvent, "level", "ERROR")
-	assertLogField(t, failedEvent, "status_code", float64(http.StatusServiceUnavailable))
 }
 
 func TestSlogWriterConvertsLineOutputToStructuredEvent(t *testing.T) {
