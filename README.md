@@ -14,7 +14,7 @@ bouwstenen.
 - `env`: omgevingsvariabelen lezen met defaults (`String`, `Int`, `Bool`, `Duration`) en lokaal een optioneel `.env` laden (`Load`).
 - `filters`: gedeelde filter response-modellen en option builders.
 - `httpclient`: HTTP helpers en TOOI organisatielabel lookup.
-- `httpserver`: router op `net/http` met CORS, `API-Version`-header, request-logging, panic recovery en problem+json voor 404/405, plus helpers voor JSON-responses en het binden en valideren van query, pad en body.
+- `httpserver`: router op `net/http` en `go-chi/chi` met CORS, `API-Version`-header, request-logging, panic recovery en problem+json voor 404/405, plus helpers voor JSON-responses en het binden en valideren van query, pad en body.
 - `logging`: JSON-logger en adapters voor cron en line-oriented output.
 - `pagination`: pagination model, normalisatie en HTTP response headers.
 - `problem`: Problem Details response types.

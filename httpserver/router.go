@@ -1,6 +1,5 @@
-// Package httpserver is de HTTP-laag van de registers op basis van alleen de
-// standaardbibliotheek: een router rond http.ServeMux (methode- en
-// padpatronen) met CORS, de API-Version-header, request-logging, panic
+// Package httpserver is de HTTP-laag van de registers op basis van
+// net/http en chi: een router met CORS, de API-Version-header, request-logging, panic
 // recovery en problem+json voor 404 en 405, plus helpers om query, pad en
 // body te binden en te valideren en JSON- en problem-responses te schrijven.
 //
@@ -9,14 +8,16 @@
 package httpserver
 
 import (
+	"context"
 	"fmt"
 	"log/slog"
 	"net/http"
-	"net/url"
 	"path"
 	"slices"
 	"strings"
 	"time"
+
+	"github.com/go-chi/chi/v5"
 
 	"github.com/developer-overheid-nl/don-register-common/v2/problem"
 )
@@ -46,7 +47,7 @@ type Options struct {
 	PanicProblem bool
 }
 
-// Router is een http.Handler die requests via een http.ServeMux routeert.
+// Router is een http.Handler die requests via een chi-router routeert.
 //
 // Het gedrag rond routering is gelijk aan dat van de vroegere gin-router:
 //   - routering gebeurt op het gedecodeerde pad (een %2F in een id is een
@@ -58,7 +59,7 @@ type Options struct {
 //   - een bekend pad met een andere methode geeft 405 met een Allow-header,
 //     een onbekend pad 404, beide als problem+json.
 type Router struct {
-	mux          *http.ServeMux
+	mux          *chi.Mux
 	apiVersion   string
 	cors         corsConfig
 	logger       *slog.Logger
@@ -67,8 +68,8 @@ type Router struct {
 	// methods in volgorde van eerste registratie; bepaalt de volgorde in
 	// de Allow-header.
 	methods []string
-	// headOK zijn de GET-patronen die ook HEAD beantwoorden.
-	headOK map[string]bool
+	// gets zijn de GET-handlers per patroon, voor AllowHead.
+	gets   map[string]http.Handler
 	routes []string
 }
 
@@ -86,20 +87,28 @@ func New(apiVersion string, opts Options) *Router {
 	if len(expose) == 0 {
 		expose = DefaultExposeHeaders
 	}
-	return &Router{
-		mux:          http.NewServeMux(),
+	rt := &Router{
+		mux:          chi.NewMux(),
 		apiVersion:   apiVersion,
 		cors:         corsConfig{allowHeaders: canonicalList(allow), exposeHeaders: canonicalList(expose)},
 		logger:       logger,
 		panicProblem: opts.PanicProblem,
-		headOK:       map[string]bool{},
+		gets:         map[string]http.Handler{},
 	}
+	// chi stuurt bij een onbekende methode ook naar MethodNotAllowed, zonder
+	// de toegestane methodes; notFound zoekt die daarom zelf op.
+	rt.mux.NotFound(rt.notFound)
+	rt.mux.MethodNotAllowed(rt.notFound)
+	return rt
 }
 
-// Handle registreert h voor method en pattern. Pattern volgt de syntax van
-// http.ServeMux zonder methode, bijvoorbeeld "/v1/apis/{id}".
+// Handle registreert h voor method en pattern, bijvoorbeeld
+// "/v1/apis/{id}". De waarde van {id} staat in r.PathValue("id").
 func (rt *Router) Handle(method, pattern string, h http.Handler) {
-	rt.mux.Handle(method+" "+pattern, h)
+	rt.mux.Method(method, pattern, h)
+	if method == http.MethodGet {
+		rt.gets[pattern] = h
+	}
 	rt.routes = append(rt.routes, method+" "+pattern)
 	rt.addMethod(method)
 }
@@ -109,9 +118,14 @@ func (rt *Router) HandleFunc(method, pattern string, h func(http.ResponseWriter,
 	rt.Handle(method, pattern, http.HandlerFunc(h))
 }
 
-// AllowHead laat de GET-route met dit pattern ook HEAD beantwoorden.
+// AllowHead laat de GET-route met dit pattern ook HEAD beantwoorden. De
+// GET-route moet al geregistreerd zijn.
 func (rt *Router) AllowHead(pattern string) {
-	rt.headOK[http.MethodGet+" "+pattern] = true
+	h, ok := rt.gets[pattern]
+	if !ok {
+		panic("httpserver: AllowHead zonder GET-route voor " + pattern)
+	}
+	rt.mux.Method(http.MethodHead, pattern, h)
 	rt.addMethod(http.MethodHead)
 }
 
@@ -127,99 +141,79 @@ func (rt *Router) Routes() []string {
 	return slices.Clone(rt.routes)
 }
 
-// match zoekt de route voor method en path.
-func (rt *Router) match(method, p string) (string, bool) {
-	if !isCleanPath(p) {
-		return "", false
-	}
-	req := &http.Request{Method: method, URL: &url.URL{Path: p}, Host: "localhost"}
-	_, pattern := rt.mux.Handler(req)
-	if pattern == "" {
-		return "", false
-	}
-	// http.ServeMux laat GET-patronen ook HEAD afhandelen.
-	if method == http.MethodHead && !strings.HasPrefix(pattern, http.MethodHead+" ") && !rt.headOK[pattern] {
-		return "", false
-	}
-	return pattern, true
+// found meldt of er een route is voor method en path.
+func (rt *Router) found(method, p string) bool {
+	return rt.mux.Find(chi.NewRouteContext(), method, p) != ""
 }
 
-func isCleanPath(p string) bool {
-	if p == "" || p[0] != '/' {
+// setAllow zet de Allow-header als het pad met een andere methode wel
+// bestaat en meldt of dat zo is.
+func (rt *Router) setAllow(w http.ResponseWriter, r *http.Request) bool {
+	var allowed []string
+	for _, m := range rt.methods {
+		if m != r.Method && rt.found(m, r.URL.Path) {
+			allowed = append(allowed, m)
+		}
+	}
+	if len(allowed) == 0 {
 		return false
 	}
-	c := path.Clean(p)
-	if strings.HasSuffix(p, "/") && c != "/" {
-		c += "/"
-	}
-	return c == p
+	w.Header().Set("Allow", strings.Join(allowed, ", "))
+	return true
 }
 
-// allowed geeft de andere methodes waarmee het pad wel bestaat.
-func (rt *Router) allowed(method, p string) []string {
-	var out []string
-	for _, m := range rt.methods {
-		if m == method {
-			continue
-		}
-		if _, ok := rt.match(m, p); ok {
-			out = append(out, m)
-		}
+// notFound beantwoordt requests zonder route: 405 met Allow-header als het
+// pad met een andere methode wel bestaat, anders 404.
+func (rt *Router) notFound(w http.ResponseWriter, r *http.Request) {
+	if rt.setAllow(w, r) {
+		WriteProblem(w, problem.NewMethodNotAllowed("Method not allowed"))
+		return
 	}
-	return out
+	WriteProblem(w, problem.NewNotFound("Resource does not exist"))
 }
 
 func (rt *Router) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	start := time.Now()
 	rw := &responseWriter{ResponseWriter: w}
-	route := ""
-	defer func() { rt.logRequest(r, route, rw, start) }()
+	rctx := chi.NewRouteContext()
+	defer func() { rt.logRequest(r, rctx.RoutePattern(), rw, start) }()
 
 	u := *r.URL
 	u.RawPath = ""
-	req := r.WithContext(r.Context())
+	req := r.WithContext(context.WithValue(r.Context(), chi.RouteCtxKey, rctx))
 	req.URL = &u
 
-	var h http.Handler
-	if pattern, ok := rt.match(req.Method, req.URL.Path); ok {
-		route = pattern
-		h = rt.mux
-	} else {
-		if target, ok := rt.trailingSlashRedirect(r); ok {
-			code := http.StatusMovedPermanently
-			if r.Method != http.MethodGet {
-				code = http.StatusTemporaryRedirect
-			}
-			http.Redirect(rw, r, target, code)
-			return
+	if target, ok := rt.trailingSlashRedirect(req); ok {
+		code := http.StatusMovedPermanently
+		if r.Method != http.MethodGet {
+			code = http.StatusTemporaryRedirect
 		}
-		if allowed := rt.allowed(req.Method, req.URL.Path); len(allowed) > 0 {
-			w.Header().Set("Allow", strings.Join(allowed, ", "))
-			h = problemHandler(problem.NewMethodNotAllowed("Method not allowed"))
-		} else {
-			h = problemHandler(problem.NewNotFound("Resource does not exist"))
-		}
+		http.Redirect(rw, r, target, code)
+		return
 	}
 
-	if rt.cors.apply(rw, req) {
-		return // preflight afgehandeld
+	if rt.cors.preflight(req) {
+		// Net als bij gin krijgt een preflight ook de Allow-header.
+		if !rt.found(req.Method, req.URL.Path) {
+			rt.setAllow(rw, req)
+		}
+		rt.cors.apply(rw, req)
+		return
 	}
+	rt.cors.apply(rw, req)
 	rw.apiVersion = rt.apiVersion
 	defer rt.recoverPanic(rw, req)
-	h.ServeHTTP(rw, req)
+	rt.mux.ServeHTTP(rw, req)
 }
 
-// trailingSlashRedirect geeft het doel van een redirect als het pad zonder
-// slash aan het eind wel bestaat voor deze methode.
+// trailingSlashRedirect geeft het doel van een redirect als het pad zelf
+// geen route heeft, maar zonder slash aan het eind wel.
 func (rt *Router) trailingSlashRedirect(r *http.Request) (string, bool) {
 	p := r.URL.Path
-	if r.Method == http.MethodConnect || len(p) < 2 || !strings.HasSuffix(p, "/") {
+	if len(p) < 2 || !strings.HasSuffix(p, "/") || !slices.Contains(rt.methods, r.Method) {
 		return "", false
 	}
-	if !slices.Contains(rt.methods, r.Method) {
-		return "", false
-	}
-	if _, ok := rt.match(r.Method, strings.TrimSuffix(p, "/")); !ok {
+	if rt.found(r.Method, p) || !rt.found(r.Method, strings.TrimSuffix(p, "/")) {
 		return "", false
 	}
 
@@ -247,12 +241,6 @@ func removeRepeatedSlash(s string) string {
 		s = strings.ReplaceAll(s, "//", "/")
 	}
 	return s
-}
-
-func problemHandler(p problem.Problem) http.Handler {
-	return http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-		WriteProblem(w, p)
-	})
 }
 
 // recoverPanic vangt een panic in een handler af en logt hem.
@@ -283,8 +271,8 @@ func (rt *Router) recoverPanic(w *responseWriter, r *http.Request) {
 
 // logRequest legt één gestructureerd event per request vast, met dezelfde
 // velden als de vroegere gin-middleware: 5xx als ERROR, de rest als INFO.
-// De query string wordt bewust niet gelogd. route is het patroon zonder
-// methode ("/v1/apis/{id}"), leeg als er geen route was.
+// De query string wordt bewust niet gelogd. route is het patroon
+// ("/v1/apis/{id}"), leeg als er geen route was.
 func (rt *Router) logRequest(r *http.Request, route string, w *responseWriter, start time.Time) {
 	level := slog.LevelInfo
 	if w.statusCode() >= http.StatusInternalServerError {
@@ -294,7 +282,7 @@ func (rt *Router) logRequest(r *http.Request, route string, w *responseWriter, s
 		"component", "http_server",
 		"operation", "request",
 		"method", r.Method,
-		"route", strings.TrimPrefix(route, r.Method+" "),
+		"route", route,
 		"path", r.URL.Path,
 		"status_code", w.statusCode(),
 		"duration_ms", time.Since(start).Milliseconds(),

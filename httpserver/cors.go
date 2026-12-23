@@ -20,12 +20,21 @@ var corsAllowMethods = strings.Join([]string{"GET", "POST", "PUT", "PATCH", "DEL
 
 const corsMaxAge = 12 * time.Hour
 
+// preflight meldt of r een CORS-preflight is: OPTIONS van een ander domein.
+func (c corsConfig) preflight(r *http.Request) bool {
+	return r.Method == http.MethodOptions && c.crossOrigin(r)
+}
+
+func (c corsConfig) crossOrigin(r *http.Request) bool {
+	origin := r.Header.Get("Origin")
+	return origin != "" && origin != "http://"+r.Host && origin != "https://"+r.Host
+}
+
 // apply zet de CORS-headers. Requests zonder Origin of van hetzelfde domein
 // krijgen niets. Bij een preflight (OPTIONS van een ander domein) is het
 // antwoord 204 en geeft apply true terug.
 func (c corsConfig) apply(w http.ResponseWriter, r *http.Request) bool {
-	origin := r.Header.Get("Origin")
-	if origin == "" || origin == "http://"+r.Host || origin == "https://"+r.Host {
+	if !c.crossOrigin(r) {
 		return false
 	}
 	h := w.Header()

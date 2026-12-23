@@ -401,3 +401,12 @@ func TestResponseWriterFlush(t *testing.T) {
 		}
 	}
 }
+
+func TestRouterAllowHeadWithoutGet(t *testing.T) {
+	defer func() {
+		if recover() == nil {
+			t.Fatal("panic verwacht")
+		}
+	}()
+	New("1.0.0", Options{}).AllowHead("/v1/onbekend")
+}
