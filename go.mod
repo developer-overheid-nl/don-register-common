@@ -3,7 +3,6 @@ module github.com/developer-overheid-nl/don-register-common/v2
 go 1.27.5
 
 require (
-	github.com/joho/godotenv v1.5.1
 	golang.org/x/oauth2 v0.38.0
 	gorm.io/driver/postgres v1.6.3
 	gorm.io/gorm v1.31.2

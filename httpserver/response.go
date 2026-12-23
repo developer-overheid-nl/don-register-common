@@ -30,10 +30,20 @@ func WriteJSON(w http.ResponseWriter, status int, v any) {
 	if err != nil {
 		slog.Error("response kon niet naar JSON",
 			"component", "http_server", "operation", "write_response", "error", err)
-		w.WriteHeader(status)
+		writeEncodeFailure(w)
 		return
 	}
 	w.WriteHeader(status)
+	_, _ = w.Write(body)
+}
+
+// writeEncodeFailure schrijft een 500 problem+json als de eigenlijke
+// response niet naar JSON kon. Dit Problem zelf kan altijd naar JSON.
+func writeEncodeFailure(w http.ResponseWriter) {
+	p := problem.NewInternalServerError("Internal server error")
+	body, _ := json.Marshal(p)
+	w.Header().Set("Content-Type", ContentTypeProblem)
+	w.WriteHeader(p.Status)
 	_, _ = w.Write(body)
 }
 

@@ -9,8 +9,6 @@ import (
 	"strconv"
 	"strings"
 	"time"
-
-	"github.com/joho/godotenv"
 )
 
 // Load laadt de opgegeven .env-bestanden (standaard ".env") in de omgeving.
@@ -23,12 +21,36 @@ func Load(paths ...string) error {
 	}
 
 	for _, path := range paths {
-		err := godotenv.Load(path)
+		err := loadFile(path)
 		if err == nil || errors.Is(err, os.ErrNotExist) {
 			continue
 		}
 
 		return fmt.Errorf("env: %s laden: %w", path, err)
+	}
+
+	return nil
+}
+
+func loadFile(path string) error {
+	data, err := os.ReadFile(path)
+	if err != nil {
+		return err
+	}
+
+	vars, err := parse(string(data))
+	if err != nil {
+		return err
+	}
+
+	for _, kv := range vars {
+		if _, set := os.LookupEnv(kv[0]); set {
+			continue
+		}
+
+		if err := os.Setenv(kv[0], kv[1]); err != nil {
+			return err
+		}
 	}
 
 	return nil

@@ -376,3 +376,28 @@ func TestResponseWriterUnwrap(t *testing.T) {
 		t.Fatalf("status %d, flushed %v", rec.Code, rec.Flushed)
 	}
 }
+
+func TestResponseWriterFlush(t *testing.T) {
+	rt := New("1.2.3", Options{})
+	rt.HandleFunc(http.MethodGet, "/stream", func(w http.ResponseWriter, _ *http.Request) {
+		f, ok := w.(http.Flusher)
+		if !ok {
+			t.Error("ResponseWriter is geen http.Flusher")
+			return
+		}
+		_, _ = w.Write([]byte("a"))
+		f.Flush()
+	})
+	rt.HandleFunc(http.MethodGet, "/flush-only", func(w http.ResponseWriter, _ *http.Request) {
+		w.(http.Flusher).Flush()
+	})
+
+	for path, body := range map[string]string{"/stream": "a", "/flush-only": ""} {
+		rec := httptest.NewRecorder()
+		rt.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, path, nil))
+		if rec.Code != http.StatusOK || !rec.Flushed || rec.Body.String() != body ||
+			rec.Header().Get("API-Version") != "1.2.3" {
+			t.Fatalf("%s: %d flushed=%v %q %q", path, rec.Code, rec.Flushed, rec.Body.String(), rec.Header().Get("API-Version"))
+		}
+	}
+}

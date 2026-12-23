@@ -10,6 +10,8 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+
+	"github.com/developer-overheid-nl/don-register-common/v2/problem"
 )
 
 // Voorvoegsels van validatiefouten, gelijk aan die van tonic.
@@ -182,7 +184,15 @@ func DecodeJSON(w http.ResponseWriter, r *http.Request, dst any) (bool, error) {
 	return DecodeJSONLimit(w, r, dst, MaxBodyBytes)
 }
 
-// DecodeJSONLimit is DecodeJSON met een eigen maximale grootte.
+// BodyTooLarge is de fout voor een body groter dan limit bytes: 413
+// problem+json. Gebruik hem ook bij een eigen http.MaxBytesReader.
+func BodyTooLarge(limit int64) problem.Problem {
+	return problem.NewWithDetail(http.StatusRequestEntityTooLarge, "Request body too large",
+		fmt.Sprintf("The request body must not exceed %d bytes.", limit))
+}
+
+// DecodeJSONLimit is DecodeJSON met een eigen maximale grootte. Een te
+// grote body geeft BodyTooLarge (413).
 func DecodeJSONLimit(w http.ResponseWriter, r *http.Request, dst any, limit int64) (bool, error) {
 	r.Body = http.MaxBytesReader(w, r.Body, limit)
 	if r.ContentLength == 0 || r.Method == http.MethodGet {
@@ -191,6 +201,10 @@ func DecodeJSONLimit(w http.ResponseWriter, r *http.Request, dst any, limit int6
 	if err := json.NewDecoder(r.Body).Decode(dst); err != nil {
 		if errors.Is(err, io.EOF) {
 			return false, nil
+		}
+		var tooLarge *http.MaxBytesError
+		if errors.As(err, &tooLarge) {
+			return false, BodyTooLarge(tooLarge.Limit)
 		}
 		return false, NewBindError(BodyErrorPrefix + err.Error())
 	}

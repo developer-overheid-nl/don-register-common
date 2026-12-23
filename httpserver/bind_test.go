@@ -171,8 +171,14 @@ func TestBodyBinding(t *testing.T) {
 		r := bodyRequest(http.MethodPost, `{"type":"a","x":"`+strings.Repeat("a", int(MaxBodyBytes))+`"}`)
 		return bindInput(httptest.NewRecorder(), r, &big)
 	}()
-	if err == nil || err.Error() != prefix+"http: request body too large" {
-		t.Fatalf("err = %v", err)
+	var p413 problem.Problem
+	if !errors.As(err, &p413) || p413.Status != http.StatusRequestEntityTooLarge {
+		t.Fatalf("err = %v, want 413", err)
+	}
+	rec := httptest.NewRecorder()
+	WriteError(rec, bodyRequest(http.MethodPost, ""), err)
+	if rec.Code != http.StatusRequestEntityTooLarge || rec.Header().Get("Content-Type") != ContentTypeProblem {
+		t.Fatalf("WriteError: %d %q", rec.Code, rec.Header().Get("Content-Type"))
 	}
 	if err := func() error {
 		_, err := DecodeJSONLimit(httptest.NewRecorder(), bodyRequest(http.MethodPost, `{"type":"a"}`), &big, 4)
@@ -246,9 +252,11 @@ func TestWriteJSON(t *testing.T) {
 	}
 
 	rec = httptest.NewRecorder()
-	WriteJSON(rec, http.StatusOK, func() {})
-	if rec.Code != http.StatusOK || rec.Body.Len() != 0 {
-		t.Fatalf("%d %q", rec.Code, rec.Body.String())
+	WriteJSON(rec, http.StatusCreated, func() {})
+	if rec.Code != http.StatusInternalServerError ||
+		rec.Header().Get("Content-Type") != ContentTypeProblem ||
+		!strings.Contains(rec.Body.String(), `"status":500`) {
+		t.Fatalf("%d %q %q", rec.Code, rec.Header().Get("Content-Type"), rec.Body.String())
 	}
 }
 

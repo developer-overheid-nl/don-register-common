@@ -340,5 +340,14 @@ func (w *responseWriter) statusCode() int {
 	return w.status
 }
 
+// Flush implementeert http.Flusher voor streaming responses. Zonder
+// WriteHeader vooraf wordt het 200, net als bij Write.
+func (w *responseWriter) Flush() {
+	if !w.wroteHeader {
+		w.WriteHeader(http.StatusOK)
+	}
+	_ = http.NewResponseController(w.ResponseWriter).Flush()
+}
+
 // Unwrap laat http.ResponseController bij de onderliggende writer.
 func (w *responseWriter) Unwrap() http.ResponseWriter { return w.ResponseWriter }
